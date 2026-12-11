@@ -62,6 +62,9 @@ pub struct App {
     spectrum_panel:    SpectrumPanel,
     input_level:       LevelBuffer,
     input_gain:        Arc<AtomicU32>,
+    output_volume:     Arc<AtomicU32>,
+    monitor_level:     LevelBuffer,
+    virtual_level:     LevelBuffer,
 
     // UI state
     show_about:        bool,
@@ -145,6 +148,9 @@ impl App {
             spectrum_panel:    SpectrumPanel::new(),
             input_level:       LevelBuffer::new(),
             input_gain:        Arc::new(AtomicU32::new(saved.input_gain.to_bits())),
+            output_volume:     Arc::new(AtomicU32::new(saved.output_volume.to_bits())),
+            monitor_level:     LevelBuffer::new(),
+            virtual_level:     LevelBuffer::new(),
             show_about:        false,
             category_expanded: saved.category_expanded,
             input_filter:      String::new(),
@@ -233,9 +239,12 @@ impl App {
                 .then(|| self.selected_virtual.clone())
                 .filter(|s| !s.is_empty()),
             input_gain:   Arc::clone(&self.input_gain),
+            output_volume: Arc::clone(&self.output_volume),
+            monitor_level: self.monitor_level.clone(),
+            virtual_level: self.virtual_level.clone(),
         };
         self.spectrum.clear();
-        self.input_level.reset();
+        self.reset_levels();
         match RealtimeAudioEngine::start(
             &cfg,
             Arc::clone(&self.effect_chain),
@@ -249,6 +258,7 @@ impl App {
                 self.last_error        = None;
             }
             Err(e) => {
+                log::error!("Could not start audio: {e}");
                 self.last_error = Some(e);
                 self.status     = "Error".into();
             }
@@ -258,16 +268,23 @@ impl App {
     fn stop_engine(&mut self) {
         self.engine = None;
         self.status = "Stopped".into();
+        self.reset_levels();
+    }
+
+    fn reset_levels(&self) {
         self.input_level.reset();
+        self.monitor_level.reset();
+        self.virtual_level.reset();
     }
 
     fn poll_engine_errors(&mut self) {
         if let Some(ref eng) = self.engine {
             if let Some(err) = eng.take_error() {
+                log::error!("Audio device error, stopping: {err}");
                 self.last_error = Some(err);
                 self.engine     = None;
                 self.status     = "Error".into();
-                self.input_level.reset();
+                self.reset_levels();
             }
         }
     }
@@ -286,6 +303,7 @@ impl App {
             category_expanded:   self.category_expanded,
             auto_start:          self.auto_start,
             input_gain:          f32::from_bits(self.input_gain.load(Ordering::Relaxed)),
+            output_volume:       f32::from_bits(self.output_volume.load(Ordering::Relaxed)),
         }
     }
 
@@ -303,6 +321,7 @@ impl App {
         self.theme.apply(ctx);
         self.auto_start = false;
         self.input_gain.store(1.0f32.to_bits(), Ordering::Relaxed);
+        self.output_volume.store(1.0f32.to_bits(), Ordering::Relaxed);
         self.stop_engine();
         self.last_error = None;
     }
@@ -368,7 +387,22 @@ fn section_header(ui: &mut Ui, label: &str, accent: Color32) {
     ui.add_space(6.0);
 }
 
-/// Segmented horizontal level meter — looks like a real VU meter.
+/// Bottom and top of the level meters, in dBFS.
+const DB_FLOOR: f32 = -60.0;
+const DB_CEIL:  f32 = 0.0;
+
+/// Where an RMS amplitude sits on a meter: 0.0 at [`DB_FLOOR`], 1.0 at full
+/// scale, above 1.0 when clipping. Meters used to be linear in amplitude, which
+/// put normal speech (around −30 to −20 dBFS) in the first few segments, so the
+/// meter barely moved; ears hear in decibels and so do the main app's meters.
+/// Back-ported from BS-VChanger-and-ChatBot, `DIVERGENCES.md` #42.
+fn db_position(amp: f32) -> f32 {
+    if amp.is_nan() || amp <= 0.0 { return 0.0; }
+    ((20.0 * amp.log10() - DB_FLOOR) / (DB_CEIL - DB_FLOOR)).max(0.0)
+}
+
+/// Segmented horizontal level meter — looks like a real VU meter. `level` is
+/// the linear RMS amplitude; it is drawn on a decibel scale.
 fn level_meter(ui: &mut Ui, level: f32, width: f32, accent: Color32, track: Color32) {
     let height  = 14.0;
     let n_segs  = 22usize;
@@ -376,7 +410,7 @@ fn level_meter(ui: &mut Ui, level: f32, width: f32, accent: Color32, track: Colo
     let seg_w   = (width - gap * (n_segs - 1) as f32) / n_segs as f32;
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
 
-    let fill_count = (level.min(1.05) * n_segs as f32) as usize;
+    let fill_count = (db_position(level).min(1.05) * n_segs as f32) as usize;
 
     for i in 0..n_segs {
         let x = rect.left() + i as f32 * (seg_w + gap);
@@ -819,6 +853,41 @@ fn show_device_panel(app: &mut App, ctx: &Context) {
             ui.label(RichText::new("INPUT LEVEL").color(theme.text_muted).small().strong());
             level_meter(ui, app.input_level.get(), 210.0, theme.accent, theme.slider_track);
 
+            ui.add_space(10.0);
+
+            // Output volume — after the effects, on both outputs
+            let mut vol = f32::from_bits(app.output_volume.load(Ordering::Relaxed));
+            let prev_vol = vol;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("OUTPUT VOLUME").color(theme.text_muted).small().strong());
+                if vol != 1.0 && ui.add(
+                    egui::Button::new(RichText::new("↺").small().color(theme.text_muted))
+                        .frame(false)
+                ).on_hover_text("Reset to 1.00×").clicked() {
+                    vol = 1.0;
+                }
+            });
+            ui.add(egui::Slider::new(&mut vol, 0.0f32..=2.0f32)
+                .text("×")
+                .fixed_decimals(2)
+                .clamping(egui::SliderClamping::Always))
+                .on_hover_text("How loud your changed voice is in your headphones and on the virtual mic");
+            if vol != prev_vol {
+                app.output_volume.store(vol.to_bits(), Ordering::Relaxed);
+                app.settings_dirty = true;
+            }
+
+            if app.monitor_enabled {
+                ui.add_space(8.0);
+                ui.label(RichText::new("MONITOR LEVEL").color(theme.text_muted).small().strong());
+                level_meter(ui, app.monitor_level.get(), 210.0, theme.accent, theme.slider_track);
+            }
+            if app.virtual_enabled {
+                ui.add_space(8.0);
+                ui.label(RichText::new("VIRTUAL MIC LEVEL").color(theme.text_muted).small().strong());
+                level_meter(ui, app.virtual_level.get(), 210.0, theme.accent, theme.slider_track);
+            }
+
             ui.add_space(12.0);
 
             // Start / Stop — big, prominent button
@@ -1158,5 +1227,16 @@ mod tests {
             expected_start = end;
         }
         assert_eq!(expected_start, count, "groups must end exactly at the built-in count");
+    }
+
+    #[test]
+    fn meters_use_a_decibel_scale() {
+        assert_eq!(db_position(1.0), 1.0, "full scale fills the meter");
+        assert!((db_position(0.001) - 0.0).abs() < 1e-6, "-60 dBFS is the bottom");
+        assert!((db_position(0.0316) - 0.5).abs() < 0.01, "-30 dBFS, normal speech, sits mid-meter");
+        assert!(db_position(2.0) > 1.0, "clipping goes past the end");
+        assert_eq!(db_position(0.0), 0.0);
+        assert_eq!(db_position(1e-9), 0.0, "below the floor stays at zero, never negative");
+        assert_eq!(db_position(f32::NAN), 0.0);
     }
 }
