@@ -25,7 +25,18 @@ fn main() {
     let icon_path = std::path::Path::new(&out_dir).join("icon.ico");
     generate_icon(&icon_path);
 
+    embed_icon(&icon_path);
+}
+
+// `winresource` is a Windows-only build-dependency, so this half must not even
+// be compiled on another host. Without the gate `cargo check` and `cargo test`
+// fail on Linux before they start, which keeps the tests off a Linux CI runner.
+#[cfg(windows)]
+fn embed_icon(icon_path: &std::path::Path) {
     let mut res = winresource::WindowsResource::new();
     res.set_icon(icon_path.to_str().expect("icon path is valid UTF-8"));
     res.compile().expect("failed to embed Windows icon resource");
 }
+
+#[cfg(not(windows))]
+fn embed_icon(_icon_path: &std::path::Path) {}

@@ -139,9 +139,20 @@ impl AudioEffect for PitchResampleEffect {
     fn name(&self) -> &'static str { "Pitch Shift" }
 
     fn reset(&mut self) {
-        self.resampler       = None;
-        self.built_semitones = f32::NAN;
-        self.built_rate      = 0;
+        // The built resampler is deliberately **kept**. Constructing
+        // `SincFixedIn` generates windowed-sinc interpolation tables and
+        // allocates `out_scratch`, and `EffectChain::prime` exists precisely so
+        // that cost lands on the UI thread instead of the audio callback —
+        // dropping it here would hand the cost straight back on the next
+        // `process`. rubato's own `reset` clears the filter history without
+        // discarding the allocation.
+        //
+        // `built_semitones` / `built_rate` stay too: a rebuild is triggered by a
+        // *parameter* change, which `ensure_resampler` already detects, not by a
+        // reset. Back-ported from BS-VChanger-and-ChatBot, `DIVERGENCES.md` #32.
+        if let Some(rs) = &mut self.resampler {
+            rs.reset();
+        }
         self.in_buf.clear();
         self.out_buf.clear();
         self.last_out        = 0.0;
