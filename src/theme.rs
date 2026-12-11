@@ -1,7 +1,7 @@
 use eframe::egui::{Color32, Context, Rounding, Stroke, Style, Visuals};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Default)]
 pub enum ThemeChoice {
     CoralStorm,
     Shibui,
@@ -10,6 +10,9 @@ pub enum ThemeChoice {
     ColdSteel,
     Jizo,
     HotSteel,
+    Terminal,
+    Washi,
+    Midnight,
 }
 
 impl ThemeChoice {
@@ -21,6 +24,9 @@ impl ThemeChoice {
             ThemeChoice::ColdSteel  => "Cold Steel",
             ThemeChoice::Jizo       => "Jizo",
             ThemeChoice::HotSteel   => "Hot Steel",
+            ThemeChoice::Terminal   => "Terminal",
+            ThemeChoice::Washi      => "Washi",
+            ThemeChoice::Midnight   => "Midnight",
         }
     }
 
@@ -31,7 +37,27 @@ impl ThemeChoice {
         ThemeChoice::ColdSteel,
         ThemeChoice::Jizo,
         ThemeChoice::HotSteel,
+        ThemeChoice::Terminal,
+        ThemeChoice::Washi,
+        ThemeChoice::Midnight,
     ];
+}
+
+/// Settings store the theme as its name (`"ColdSteel"`), exactly as before.
+/// Reading it is lenient: a name this build does not know (from a newer
+/// version, or a typo) loads as the default theme. With the derived reader the
+/// whole settings file failed to parse instead, and every setting — devices,
+/// mic volume, profile — reset along with the theme. Back-ported from
+/// BS-VChanger-and-ChatBot, `DIVERGENCES.md` #15.
+impl<'de> Deserialize<'de> for ThemeChoice {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(d)?;
+        Ok(ThemeChoice::ALL
+            .iter()
+            .copied()
+            .find(|t| format!("{t:?}") == name)
+            .unwrap_or_default())
+    }
 }
 
 pub struct AppTheme {
@@ -137,6 +163,87 @@ impl AppTheme {
             widget_border: Color32::from_rgb(0x8f, 0x3f, 0x5f),
         }
     }
+
+    // The three below are ported from BS-VChanger-and-ChatBot's
+    // `bs-ui-kit/src/theme.rs` (2026-11-09), colour for colour. Port changes
+    // from there to here, never the other way.
+
+    pub fn terminal() -> Self {
+        Self {
+            background:    Color32::from_rgb(0x0c, 0x0c, 0x0c),
+            panel:         Color32::from_rgb(0x14, 0x14, 0x14),
+            accent:        Color32::from_rgb(0x00, 0xe5, 0xe5),
+            accent_alt:    Color32::from_rgb(0xe5, 0xe5, 0x10),
+            text:          Color32::from_rgb(0xd0, 0xd0, 0xd0),
+            text_muted:    Color32::from_rgb(0x8a, 0x8a, 0x8a),
+            slider_track:  Color32::from_rgb(0x1c, 0x1c, 0x1c),
+            selection_bg:  Color32::from_rgb(0x00, 0x60, 0x68),
+            border:        Color32::from_rgb(0x2a, 0x2a, 0x2a),
+            widget_border: Color32::from_rgb(0x70, 0x70, 0x70),
+        }
+    }
+
+    /// The one light theme: rice-paper surfaces, black ink, vermilion and indigo.
+    pub fn washi() -> Self {
+        Self {
+            background:    Color32::from_rgb(0xf3, 0xed, 0xe0),
+            panel:         Color32::from_rgb(0xe7, 0xff, 0xe5),
+            accent:        Color32::from_rgb(0xc2, 0x3b, 0x22),
+            accent_alt:    Color32::from_rgb(0x26, 0x4d, 0x8c),
+            text:          Color32::from_rgb(0x00, 0x00, 0x00),
+            text_muted:    Color32::from_rgb(0x59, 0x4e, 0x42),
+            slider_track:  Color32::from_rgb(0xd5, 0xf1, 0xd4),
+            selection_bg:  Color32::from_rgb(0xf2, 0xcd, 0xbd),
+            border:        Color32::from_rgb(0xd8, 0xcd, 0xb5),
+            widget_border: Color32::from_rgb(0x7a, 0x6d, 0x5a),
+        }
+    }
+
+    /// Blue-black with sky-blue controls, from the main app's redesign.
+    pub fn midnight() -> Self {
+        Self {
+            background:    Color32::from_rgb(0x0f, 0x11, 0x17),
+            panel:         Color32::from_rgb(0x17, 0x1a, 0x23),
+            accent:        Color32::from_rgb(0x7d, 0xd3, 0xfc),
+            accent_alt:    Color32::from_rgb(0x93, 0xc5, 0xfd),
+            text:          Color32::from_rgb(0xe6, 0xe8, 0xee),
+            text_muted:    Color32::from_rgb(0x9a, 0xa1, 0xb2),
+            slider_track:  Color32::from_rgb(0x1f, 0x23, 0x30),
+            selection_bg:  Color32::from_rgb(0x2a, 0x35, 0x50),
+            border:        Color32::from_rgb(0x26, 0x2b, 0x38),
+            widget_border: Color32::from_rgb(0x6b, 0x74, 0x89),
+        }
+    }
+
+    /// True for a light palette (Washi): the background is closer to white
+    /// than to black, so egui's light base and dark-on-light text are used.
+    pub fn is_light(&self) -> bool {
+        luminance(self.background) > 0.5
+    }
+
+    /// Text colour for a selected item, which sits on `selection_bg`. White
+    /// on every dark theme, as before; the theme's own ink on a light one,
+    /// where `selection_bg` is pale and white would vanish.
+    pub fn on_selection(&self) -> Color32 {
+        if self.is_light() { self.text } else { Color32::WHITE }
+    }
+}
+
+/// WCAG 2.x relative luminance.
+fn luminance(c: Color32) -> f64 {
+    let lin = |v: u8| {
+        let s = f64::from(v) / 255.0;
+        if s <= 0.040_45 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
+}
+
+/// WCAG contrast ratio between two colours (1.0 to 21.0).
+#[cfg(test)]
+fn contrast(a: Color32, b: Color32) -> f64 {
+    let (la, lb) = (luminance(a), luminance(b));
+    let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
 }
 
 pub struct ThemeManager {
@@ -156,13 +263,17 @@ impl ThemeManager {
             ThemeChoice::ColdSteel  => AppTheme::cold_steel(),
             ThemeChoice::Jizo       => AppTheme::jizo(),
             ThemeChoice::HotSteel   => AppTheme::hot_steel(),
+            ThemeChoice::Terminal   => AppTheme::terminal(),
+            ThemeChoice::Washi      => AppTheme::washi(),
+            ThemeChoice::Midnight   => AppTheme::midnight(),
         }
     }
 
     pub fn apply(&self, ctx: &Context) {
         let t = self.current();
         let mut style = Style::default();
-        let mut v = Visuals::dark();
+        let light = t.is_light();
+        let mut v = if light { Visuals::light() } else { Visuals::dark() };
 
         v.panel_fill       = t.panel;
         v.window_fill      = t.background;
@@ -201,7 +312,7 @@ impl ThemeManager {
 
         // Checked checkbox fill + slider fill — readable under white text
         v.selection.bg_fill = t.selection_bg;
-        v.selection.stroke  = Stroke::new(2.0, Color32::WHITE);
+        v.selection.stroke  = Stroke::new(2.0, t.on_selection());
 
         v.override_text_color = Some(t.text);
         v.window_rounding     = Rounding::same(6.0);
@@ -217,5 +328,54 @@ impl ThemeManager {
         style.spacing.scroll = eframe::egui::style::ScrollStyle::solid();
 
         ctx.set_style(style);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn palette(c: ThemeChoice) -> AppTheme {
+        ThemeManager { choice: c }.current()
+    }
+
+    #[test]
+    fn every_theme_is_listed_once_with_a_name() {
+        assert_eq!(ThemeChoice::ALL.len(), 9);
+        for (i, a) in ThemeChoice::ALL.iter().enumerate() {
+            assert!(!a.label().is_empty());
+            for b in &ThemeChoice::ALL[i + 1..] {
+                assert_ne!(a, b, "{} is listed twice", a.label());
+            }
+        }
+    }
+
+    #[test]
+    fn only_washi_is_light() {
+        for &c in ThemeChoice::ALL {
+            assert_eq!(palette(c).is_light(), c == ThemeChoice::Washi, "{}", c.label());
+        }
+    }
+
+    /// The new themes' text must be readable on their own surfaces (WCAG AA
+    /// 4.5:1), and a selected item's text readable on the selection colour.
+    #[test]
+    fn new_themes_are_readable() {
+        for c in [ThemeChoice::Terminal, ThemeChoice::Washi, ThemeChoice::Midnight] {
+            let t = palette(c);
+            assert!(contrast(t.text, t.background) >= 7.0, "{} text", c.label());
+            assert!(contrast(t.text, t.panel) >= 7.0, "{} text on panel", c.label());
+            assert!(contrast(t.text_muted, t.background) >= 4.5, "{} muted text", c.label());
+            assert!(contrast(t.on_selection(), t.selection_bg) >= 4.5, "{} selected text", c.label());
+        }
+    }
+
+    #[test]
+    fn an_unknown_theme_name_loads_as_the_default() {
+        let t: ThemeChoice = serde_json::from_str("\"Lucky\"").unwrap();
+        assert_eq!(t, ThemeChoice::ColdSteel);
+        let t: ThemeChoice = serde_json::from_str("\"Midnight\"").unwrap();
+        assert_eq!(t, ThemeChoice::Midnight);
+        assert_eq!(serde_json::to_string(&ThemeChoice::Washi).unwrap(), "\"Washi\"");
     }
 }

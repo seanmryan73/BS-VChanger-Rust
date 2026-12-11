@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "bs-vchanger"
-version = "2026.10.9-a"
+version = "2026.12.11"
 dependencies = [
  "cpal",
  "eframe",

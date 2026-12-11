@@ -1,6 +1,6 @@
 // Author  : Sean Ryan <seanmryan@gmail.com>
 // Company : BagPipes
-// Version : 2026.07.27
+// Version : 2026.12.11
 
 #![windows_subsystem = "windows"]
 #![deny(unsafe_code)]

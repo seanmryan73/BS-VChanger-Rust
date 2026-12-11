@@ -1,4 +1,4 @@
-# BS-VChanger v2026.07.27
+# BS-VChanger v2026.12.11
 ![CI](https://github.com/seanmryan73/BS-VChanger-Rust/actions/workflows/ci.yml/badge.svg)
 
 Real-time voice changer for Windows. Built with Rust + egui.
@@ -9,7 +9,8 @@ Real-time voice changer for Windows. Built with Rust + egui.
 
 - **27 built-in voice profiles** across 6 categories: Clean Voice, Pitch & Character, Telephone & Radio, Space & Room, Creative, plus Passthrough
 - **17 DSP effects**: noise suppression, pitch shift, compressor, de-esser, reverb, echo, chorus, flanger, distortion, lo-fi, ring mod, robot, and more
-- **6 colour themes**: Coral Storm, Shibui, Kasane, Cold Steel (default), Jizo, Hot Steel
+- **9 colour themes**: Coral Storm, Shibui, Kasane, Cold Steel (default), Jizo, Hot Steel, Terminal, Washi (light), Midnight
+- **Searchable Help**: Quick Start, profiles, troubleshooting and more, filtered as you type
 - **Real-time spectrum analyser** with frequency labels and reflection effect
 - **Dual output routing**: monitor (speakers/headphones) + virtual (VB-CABLE for Teams/Discord/OBS)
 - **Custom profiles**: save, update, and delete your own presets
