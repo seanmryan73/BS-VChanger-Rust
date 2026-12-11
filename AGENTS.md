@@ -37,7 +37,7 @@ Until 2026-09-19 these standards were `@`-loaded in full at every session start.
 - **egui/eframe pinned at 0.29** — do not apply 0.34 API patterns here.
 - **Lock-free audio callback** — the `cpal` hot path uses only `ringbuf` and `try_lock()`. Never use blocking mutexes in the audio callback. If a lock can't be acquired, skip that batch.
 - **RNNoise @ 48 kHz only** — `nnnoiseless` requires exactly 48 kHz; the effect is bypassed at other sample rates. Do not break this guard.
-- **6-theme custom enum** — based on the `Rust-Desktop-Standards.md` theme standard; do not replace with egui's ThemeManager. Themes: CoralStorm, Shibui, Kasane, ColdSteel (default), Jizo, HotSteel.
+- **9-theme custom enum** — based on the `Rust-Desktop-Standards.md` theme standard; do not replace with egui's ThemeManager. Themes: CoralStorm, Shibui, Kasane, ColdSteel (default), Jizo, HotSteel, Terminal, Washi, Midnight. Terminal, Washi and Midnight are ported colour for colour from BS-VChanger-and-ChatBot's `bs-ui-kit/src/theme.rs`; port changes from there to here. Washi is the one light theme: use `theme.on_selection()` rather than `Color32::WHITE` for text on `selection_bg`. Settings keep the theme by name, and an unknown name loads as ColdSteel without resetting other settings.
 - **No unsafe code** — `#![deny(unsafe_code)]` in `main.rs`.
 - **`nnnoiseless` is pure Rust, not a C binding.** This file claimed the opposite until 2026-08-13,
   and the claim had propagated from `Rust-Desktop-Standards.md`'s C-exceptions table. Verified with

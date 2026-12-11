@@ -445,6 +445,8 @@ fn show_header(app: &mut App, ctx: &Context) {
                     egui::ComboBox::from_id_salt("theme_combo")
                         .selected_text(choice.label())
                         .width(120.0)
+                        // Tall enough to list every theme without a scrollbar.
+                        .height(400.0)
                         .show_ui(ui, |ui| {
                             // Button (not selectable_value): idles in `inactive` visuals with a
                             // border, so hovering doesn't add/remove a box → no bounce.
@@ -534,7 +536,7 @@ fn show_profile_panel(app: &mut App, ctx: &Context) {
                         // border, so hovering doesn't add/remove a box → no bounce.
                         let resp = ui.add(egui::Button::new(
                             RichText::new("Passthrough")
-                                .color(if selected { Color32::WHITE } else { theme.text }),
+                                .color(if selected { theme.on_selection() } else { theme.text }),
                         ).selected(selected).min_size(egui::vec2(ui.available_width(), 0.0)));
                         if selected {
                             paint_selection_bar(ui, resp.rect, theme.accent);
@@ -562,7 +564,7 @@ fn show_profile_panel(app: &mut App, ctx: &Context) {
                                 let name = app.profiles[i].name.clone();
                                 let resp = ui.add(egui::Button::new(
                                     RichText::new(format!("  {name}"))
-                                        .color(if selected { Color32::WHITE } else { theme.text }),
+                                        .color(if selected { theme.on_selection() } else { theme.text }),
                                 ).selected(selected).min_size(egui::vec2(ui.available_width(), 0.0)));
                                 if selected {
                                     paint_selection_bar(ui, resp.rect, theme.accent);
@@ -591,7 +593,7 @@ fn show_profile_panel(app: &mut App, ctx: &Context) {
                                 let name_width = (ui.available_width() - PROFILE_ROW_ICON_RESERVE).max(0.0);
                                 let resp = ui.add(egui::Button::new(
                                     RichText::new(format!("  {name}"))
-                                        .color(if selected { Color32::WHITE } else { theme.text }),
+                                        .color(if selected { theme.on_selection() } else { theme.text }),
                                 ).selected(selected).min_size(egui::vec2(name_width, 0.0)));
                                 if selected {
                                     paint_selection_bar(ui, resp.rect, theme.accent);
@@ -627,7 +629,7 @@ fn show_profile_panel(app: &mut App, ctx: &Context) {
                     .desired_width(110.0)
                     .hint_text("Profile name…"));
                 if ui.add(
-                    egui::Button::new(RichText::new("Save").color(Color32::WHITE))
+                    egui::Button::new(RichText::new("Save").color(theme.on_selection()))
                         .fill(if app.new_profile_name.trim().is_empty() {
                             theme.slider_track
                         } else {
@@ -922,8 +924,11 @@ fn show_effect_panel(app: &mut App, ctx: &Context) {
                 let summary     = effect_summary(effect_type, &app.live_effects[idx].params);
 
                 // Card: subtle accent tint when enabled, dark when disabled
+                // (on the light theme, its own track colour, so the text stays readable)
                 let card_fill = if enabled {
                     Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 9)
+                } else if theme.is_light() {
+                    theme.slider_track
                 } else {
                     Color32::from_rgb(0x0f, 0x0f, 0x15)
                 };
