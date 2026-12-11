@@ -165,7 +165,12 @@ impl App {
         // setup) so the realtime audio callback never blocks on construction —
         // only on the swap itself. Old chain is dropped after the lock is
         // released too, so its teardown can't stall the callback either.
-        let new_chain = build_chain(&self.live_effects);
+        //
+        // Then prime it, still off-lock: delay lines and the pitch shifter size
+        // themselves on their first `process`, which would otherwise be in the
+        // audio callback — the click on switching to a pitched profile.
+        let mut new_chain = build_chain(&self.live_effects);
+        new_chain.prime(self.audio_sample_rate);
         let old_chain = std::mem::replace(&mut *self.effect_chain.lock(), new_chain);
         drop(old_chain);
     }

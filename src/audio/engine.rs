@@ -58,6 +58,11 @@ impl RealtimeAudioEngine {
         let sample_rate = in_cfg.sample_rate.0;
         let in_channels = in_cfg.channels as usize;
 
+        // The chain was primed by `apply_chain` at the last known rate. A device
+        // at another rate would re-size every delay line in the first callback,
+        // so prime again here, on this thread, before any stream exists.
+        effect_chain.lock().prime(sample_rate);
+
         // ── Ring buffers ──────────────────────────────────────────────────────
         let (mut mon_prod, mon_cons)   = HeapRb::<f32>::new(RING_BUF_SAMPLES).split();
         let (mut virt_prod, virt_cons) = HeapRb::<f32>::new(RING_BUF_SAMPLES).split();
