@@ -549,6 +549,7 @@ dependencies = [
  "eframe",
  "egui",
  "ico",
+ "log",
  "nnnoiseless",
  "parking_lot",
  "ringbuf",

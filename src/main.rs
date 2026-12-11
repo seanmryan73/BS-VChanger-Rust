@@ -9,12 +9,15 @@
 mod app;
 mod audio;
 mod icon_art;
+mod logging;
 mod profiles;
 mod settings;
 mod theme;
 mod ui;
 
 fn main() -> eframe::Result<()> {
+    logging::init();
+
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("BS-VChanger")
